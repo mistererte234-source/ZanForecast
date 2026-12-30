@@ -24,7 +24,7 @@ import {
   groupHourlyRows,
 } from './lib/narrativeEngine';
 import { getMoodGradient } from './lib/weatherCodes';
-import { buildShareUrl, formatWhatsAppText } from './lib/waFormatter';
+import { buildShareUrl, buildWhatsAppSendUrl, formatWhatsAppText } from './lib/waFormatter';
 import { WeatherIcon } from './components/WeatherIcon';
 import { LocationPickerModal } from './components/LocationPickerModal';
 import { ShareSheetModal } from './components/ShareSheetModal';
@@ -93,10 +93,9 @@ export default function App() {
   // Keep URL synced so copying browser URL shares exact location & scope
   useEffect(() => {
     const params = new URLSearchParams({
-      lat: String(location.lat),
-      lon: String(location.lon),
+      lat: String(Number(location.lat.toFixed(3))),
+      lon: String(Number(location.lon.toFixed(3))),
       name: location.name,
-      area: location.areaDetail,
     });
     if (scope !== 'tonight') params.set('scope', scope);
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
@@ -121,8 +120,8 @@ export default function App() {
 
   const handleQuickWA = () => {
     if (!data || !narrative) return;
-    const text = formatWhatsAppText(data, narrative, groupedRows, scope);
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    const text = formatWhatsAppText(data, narrative, groupedRows, scope, true);
+    window.open(buildWhatsAppSendUrl(text), '_blank', 'noopener,noreferrer');
   };
 
   const followUpTarget: { next: ForecastScope; label: string } =

@@ -18,6 +18,7 @@ import {
 } from '../types/weather';
 import {
   buildShareUrl,
+  buildWhatsAppSendUrl,
   CardFormat,
   formatWhatsAppText,
   generateForecastCardBlob,
@@ -47,8 +48,10 @@ export const ShareSheetModal: React.FC<ShareSheetModalProps> = ({
   const [generating, setGenerating] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedImg, setCopiedImg] = useState(false);
 
-  const waText = formatWhatsAppText(data, narrative, rows, scope);
+  const waText = formatWhatsAppText(data, narrative, rows, scope, false);
+  const waTextSafe = formatWhatsAppText(data, narrative, rows, scope, true);
   const shareUrl = buildShareUrl(data, scope);
 
   useEffect(() => {
@@ -116,8 +119,19 @@ export const ShareSheetModal: React.FC<ShareSheetModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const handleCopyImage = async () => {
+    if (!blob) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      setCopiedImg(true);
+      setTimeout(() => setCopiedImg(false), 2400);
+    } catch {
+      handleDownload();
+    }
+  };
+
   const handleOpenWhatsApp = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(waText)}`, '_blank', 'noopener,noreferrer');
+    window.open(buildWhatsAppSendUrl(waTextSafe), '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -212,22 +226,34 @@ export const ShareSheetModal: React.FC<ShareSheetModalProps> = ({
               </div>
 
               {/* Action buttons */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  onClick={handleCopyImage}
+                  disabled={!blob || generating}
+                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                  title="Copy gambar lalu paste (Ctrl+V) di WhatsApp"
+                >
+                  {copiedImg ? <Check size={15} /> : <Copy size={15} />}
+                  {copiedImg ? 'Copied!' : 'Copy Gambar'}
+                </button>
                 <button
                   onClick={handleNativeShareImage}
                   disabled={!blob || generating}
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-100 text-xs sm:text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                 >
-                  <Share2 size={16} /> Share Gambar
+                  <Share2 size={15} /> Share
                 </button>
                 <button
                   onClick={handleDownload}
                   disabled={!previewUrl || generating}
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/12 hover:bg-white/18 border border-white/15 text-white text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                  className="flex items-center justify-center gap-1.5 py-3 px-3 rounded-2xl bg-white/12 hover:bg-white/18 border border-white/15 text-white text-xs sm:text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                 >
-                  <Download size={16} /> Download PNG
+                  <Download size={15} /> PNG
                 </button>
               </div>
+              <p className="text-[11px] text-center text-slate-400">
+                Tip Desktop: klik <strong className="text-emerald-300">Copy Gambar</strong> lalu langsung <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono-num">Ctrl+V</kbd> di chat WhatsApp!
+              </p>
             </div>
           ) : (
             <div className="space-y-4">

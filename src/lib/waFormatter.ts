@@ -8,10 +8,9 @@ import {
 export function buildShareUrl(data: WeatherData, scope: ForecastScope): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zanfor.zandev.id';
   const params = new URLSearchParams({
-    lat: String(data.location.lat),
-    lon: String(data.location.lon),
+    lat: String(Number(data.location.lat.toFixed(3))),
+    lon: String(Number(data.location.lon.toFixed(3))),
     name: data.location.name,
-    area: data.location.areaDetail,
   });
   if (scope !== 'tonight') {
     params.set('scope', scope);
@@ -19,40 +18,61 @@ export function buildShareUrl(data: WeatherData, scope: ForecastScope): string {
   return `${origin}/?${params.toString()}`;
 }
 
+/**
+ * Formats a clean, compact WhatsApp message.
+ * Note: Uses `useSafeSymbols=true` for direct `whatsapp://` / `api.whatsapp.com` URL links
+ * because WhatsApp Desktop redirector sometimes mangles 4-byte emojis into ``.
+ * Clipboard copy uses full crisp emojis!
+ */
 export function formatWhatsAppText(
   data: WeatherData,
   narrative: ForecastNarrative,
   rows: GroupedForecastRow[],
-  scope: ForecastScope
+  scope: ForecastScope,
+  useSafeSymbols = false
 ): string {
   const url = buildShareUrl(data, scope);
   const lines: string[] = [];
 
-  lines.push(`📍 *${data.location.name}*`);
+  const pin = useSafeSymbols ? '▸' : '📍';
+  const spark = useSafeSymbols ? '✦' : '✨';
+  const cal = useSafeSymbols ? '▸' : '📅';
+  const clk = useSafeSymbols ? '▸' : '🕒';
+  const drop = useSafeSymbols ? 'Hujan' : '💧';
+  const tipIcon = useSafeSymbols ? 'i' : '💡';
+  const linkIcon = useSafeSymbols ? '→' : '🔗';
+
+  lines.push(`${pin} *${data.location.name}*`);
   lines.push(`_${narrative.windowLabel.charAt(0).toUpperCase() + narrative.windowLabel.slice(1)} • Update ${data.updatedAt} ${data.tzLabel}_`);
   lines.push('');
-  lines.push(`✨ ${narrative.leadBefore}*${narrative.highlight}*${narrative.leadAfter}`);
+  lines.push(`${spark} ${narrative.leadBefore}*${narrative.highlight}*${narrative.leadAfter}`);
   lines.push('');
 
   if (scope === 'week') {
-    lines.push('📅 *Ringkasan 7 Hari Ke Depan:*');
+    lines.push(`${cal} *Ringkasan 7 Hari Ke Depan:*`);
     for (const d of data.daily) {
-      lines.push(`${d.emoji} *${d.dayName} (${d.dateShort})* — ${d.label} | ${d.tempMin}°–${d.tempMax}°C | 💧 ${d.precipProbMax}%`);
+      const icon = useSafeSymbols ? '•' : d.emoji;
+      lines.push(`${icon} *${d.dayName} (${d.dateShort})* — ${d.label} | ${d.tempMin}°–${d.tempMax}°C | ${drop} ${d.precipProbMax}%`);
     }
   } else {
-    lines.push('🕒 *Prakiraan Per Jam:*');
+    lines.push(`${clk} *Prakiraan Per Jam:*`);
     for (const r of rows) {
-      lines.push(`• *${r.timeRange}*  ${r.emoji} ${r.condition} — ${r.tempText} (💧 ${r.probText})`);
+      const icon = useSafeSymbols ? '' : `${r.emoji} `;
+      lines.push(`• *${r.timeRange}*  ${icon}${r.condition} — ${r.tempText} (${drop} ${r.probText})`);
     }
   }
 
   lines.push('');
-  lines.push(`💡 _${narrative.tip}_`);
+  lines.push(`_${tipIcon === 'i' ? 'Tips:' : tipIcon} ${narrative.tip.replace(/^Tips:\s*/i, '')}_`);
   lines.push('');
-  lines.push(`🔗 Cek live & detailnya: ${url}`);
-  lines.push(`— via *ZanForecast* by zandev.id`);
+  lines.push(`${linkIcon} Live: ${url}`);
+  lines.push(`— via *ZanForecast* (zandev.id)`);
 
   return lines.join('\n');
+}
+
+export function buildWhatsAppSendUrl(text: string): string {
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }
 
 function drawRoundedRect(
