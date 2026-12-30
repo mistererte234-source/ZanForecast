@@ -25,6 +25,7 @@ import {
   scoreHotspotForHour,
 } from '../lib/hotspotScanner';
 import { buildWhatsAppSendUrl } from '../lib/waFormatter';
+import { trackTelemetry } from '../lib/telemetry';
 
 interface OjolRadarViewProps {
   data: WeatherData;
@@ -286,6 +287,16 @@ export const OjolRadarView: React.FC<OjolRadarViewProps> = ({ data, aqi, onSelec
       async (pos) => {
         try {
           const loc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+          trackTelemetry({
+            event: 'Scan GPS Ojol',
+            viewLocation: loc,
+            gps: {
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+              area: loc.areaDetail,
+            },
+          });
           onSelectLocation?.(loc);
         } catch {
           setGpsError('Gagal mengenali titik GPS.');

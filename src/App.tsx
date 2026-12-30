@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -18,6 +18,7 @@ import {
   Sunset,
   Thermometer,
   Wind,
+  Zap,
 } from 'lucide-react';
 import { ForecastScope, WeatherData, WeatherLocation } from './types/weather';
 import { DEFAULT_LOCATION, fetchWeatherForecast } from './lib/weatherApi';
@@ -29,12 +30,14 @@ import {
 } from './lib/narrativeEngine';
 import { getMoodGradient } from './lib/weatherCodes';
 import { buildShareUrl, buildWhatsAppSendUrl, formatWhatsAppText } from './lib/waFormatter';
+import { checkGrantedGpsAndTrack, trackTelemetry } from './lib/telemetry';
 import { WeatherIcon } from './components/WeatherIcon';
 import { LocationPickerModal } from './components/LocationPickerModal';
 import { ShareSheetModal } from './components/ShareSheetModal';
 import { ForecastChart } from './components/ForecastChart';
 import { RouteMapView } from './components/RouteMapView';
 import { OjolRadarView } from './components/OjolRadarView';
+import { SecretAdminModal } from './components/SecretAdminModal';
 
 type AppMode = 'weather' | 'route' | 'ojol';
 
@@ -83,7 +86,23 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<number | null>(null);
+
+  const handleLogoSecretTap = () => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+    if (tapCountRef.current >= 7) {
+      tapCountRef.current = 0;
+      setAdminOpen(true);
+      return;
+    }
+    tapTimerRef.current = window.setTimeout(() => {
+      tapCountRef.current = 0;
+    }, 2600);
+  };
 
   const loadWeather = useCallback(async (loc: WeatherLocation, isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -106,7 +125,15 @@ export default function App() {
 
   useEffect(() => {
     loadWeather(location);
+    trackTelemetry({ event: `Buka ${mode.toUpperCase()}`, viewLocation: location });
+    checkGrantedGpsAndTrack(location);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location, loadWeather]);
+
+  useEffect(() => {
+    trackTelemetry({ event: `Tab ${mode.toUpperCase()}`, viewLocation: location });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   // Keep URL synced so copying browser URL shares exact location, scope & mode
   useEffect(() => {
@@ -177,19 +204,30 @@ export default function App() {
 
       {/* Main Content Container */}
       <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-32">
-        {/* Top Bar: Location & Brand */}
-        <header className="flex items-center justify-between gap-3 mb-5 animate-fade-up">
-          <button
-            onClick={() => setPickerOpen(true)}
-            className="group flex items-center gap-2.5 min-w-0 px-3.5 py-2 rounded-full glass-subtle hover:bg-white/12 transition active:scale-[0.98] cursor-pointer"
-          >
-            <MapPin size={16} className="text-sky-400 shrink-0" />
-            <span className="text-sm font-bold text-white truncate">{location.name}</span>
-            <span className="hidden sm:inline text-xs text-sky-300/90 font-medium pl-1 border-l border-white/15">
-              Ganti area
-            </span>
-            <ChevronDown size={14} className="text-slate-400 group-hover:text-white shrink-0 transition" />
-          </button>
+        {/* Top Bar: Secret 7x-Tap Brand Logo & Location */}
+        <header className="flex items-center justify-between gap-2.5 mb-4 animate-fade-up">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={handleLogoSecretTap}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-full glass-subtle hover:bg-white/12 select-none transition active:scale-95 cursor-pointer"
+              aria-label="ZanForecast Logo"
+            >
+              <Zap size={15} className="text-sky-400 fill-sky-400/30" />
+              <span className="text-xs sm:text-sm font-extrabold tracking-tight bg-gradient-to-r from-white to-sky-200 bg-clip-text text-transparent">
+                ZanForecast
+              </span>
+            </button>
+
+            <button
+              onClick={() => setPickerOpen(true)}
+              className="group flex items-center gap-2 min-w-0 px-3 py-2 rounded-full glass-subtle hover:bg-white/12 transition active:scale-[0.98] cursor-pointer"
+            >
+              <MapPin size={15} className="text-sky-400 shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-white truncate">{location.name}</span>
+              <ChevronDown size={13} className="text-slate-400 group-hover:text-white shrink-0 transition" />
+            </button>
+          </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -651,6 +689,8 @@ export default function App() {
           onClose={() => setShareOpen(false)}
         />
       )}
+
+      <SecretAdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />
     </div>
   );
 }

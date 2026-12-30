@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, MapPin, Navigation, Search, X } from 'lucide-react';
 import { WeatherLocation } from '../types/weather';
 import { QUICK_LOCATIONS, reverseGeocode, searchLocations } from '../lib/weatherApi';
+import { trackTelemetry } from '../lib/telemetry';
 
 interface LocationPickerModalProps {
   open: boolean;
@@ -60,6 +61,16 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       async (pos) => {
         try {
           const loc = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+          trackTelemetry({
+            event: 'Pakai GPS',
+            viewLocation: loc,
+            gps: {
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+              area: loc.areaDetail,
+            },
+          });
           onSelect(loc);
           onClose();
         } catch {
