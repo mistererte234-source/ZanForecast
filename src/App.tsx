@@ -271,7 +271,7 @@ export default function App() {
         {/* Radar Gacor Ojol Mode */}
         {mode === 'ojol' && data && (
           <main className="space-y-4">
-            <OjolRadarView data={data} aqi={aqi} />
+            <OjolRadarView data={data} aqi={aqi} onSelectLocation={(loc) => setLocation(loc)} />
             <footer className="pt-4 pb-2 text-center text-xs text-slate-400">
               Estimasi komunitas + Open-Meteo •{' '}
               <a

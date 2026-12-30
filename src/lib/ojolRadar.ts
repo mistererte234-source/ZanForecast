@@ -1,5 +1,6 @@
 import { HourlyForecastItem, WeatherData } from '../types/weather';
 import { AirQualityData } from './airQualityApi';
+import { ScoredHotspot } from './hotspotScanner';
 
 export interface OjolDemandSlot {
   hourLabel: string;
@@ -121,7 +122,7 @@ function scoreHour(h: HourlyForecastItem, dayOfWeek: number): OjolDemandSlot {
 export function buildOjolRadar(data: WeatherData, aqi: AirQualityData | null): OjolRadarResult {
   const now = new Date();
   const day = now.getDay();
-  const timeline = data.hourly.slice(0, 9).map((h) => scoreHour(h, day));
+  const timeline = data.hourly.slice(0, 24).map((h) => scoreHour(h, day));
   const currentSlot = timeline[0];
   const peakSlot = timeline.reduce((best, s) => (s.overall > best.overall ? s : best), timeline[0]);
 
@@ -187,22 +188,53 @@ export function buildOjolRadar(data: WeatherData, aqi: AirQualityData | null): O
   };
 }
 
-export function formatOjolWhatsAppText(data: WeatherData, radar: OjolRadarResult): string {
+export function formatOjolWhatsAppText(
+  data: WeatherData,
+  radar: OjolRadarResult,
+  extra?: {
+    selectedHourLabel: string;
+    radiusKm: number;
+    topSpots: ScoredHotspot[];
+    congestedSpots: ScoredHotspot[];
+  }
+): string {
   const lines: string[] = [];
-  lines.push(`*RADAR GACOR OJOL — ${data.location.name}*`);
-  lines.push(`_Estimasi pola jam & cuaca • Update ${data.updatedAt} ${data.tzLabel}_`);
+  const hrLabel = extra?.selectedHourLabel || data.updatedAt;
+  const rad = extra?.radiusKm || 10;
+
+  lines.push(`*RADAR GACOR & MACET OJOL — ${data.location.name}*`);
+  lines.push(`_Radius ${rad} km • Prediksi Pukul ${hrLabel} ${data.tzLabel}_`);
   lines.push('');
-  lines.push(`*Skor Saat Ini: ${radar.overallScore}/100 (${radar.status})*`);
+  lines.push(`*Skor Area: ${radar.overallScore}/100 (${radar.status})*`);
   lines.push(`• Car: ${radar.carScore}  |  Food: ${radar.foodScore}  |  Ride: ${radar.rideScore}`);
   lines.push(`• Rekomendasi: *Fokus ${radar.bestService}*`);
-  lines.push(`• Puncak Ramai: *${radar.peakSlot.hourLabel} ${data.tzLabel}* (${radar.peakSlot.overall}/100)`);
+  lines.push(`• Puncak Ramai 24J: *${radar.peakSlot.hourLabel} ${data.tzLabel}* (${radar.peakSlot.overall}/100)`);
+
+  if (extra && extra.topSpots.length > 0) {
+    lines.push('');
+    lines.push(`*Top Spot Peluang Ramai (Radius ${rad} km, Jam ${hrLabel}):*`);
+    for (const s of extra.topSpots.slice(0, 5)) {
+      lines.push(
+        `• *${s.name}* (${s.distanceKm} km) — Skor ${s.demandScore} [${s.bestService}] • Lalin: ${s.trafficLevel}`
+      );
+    }
+  }
+
+  if (extra && extra.congestedSpots.length > 0) {
+    lines.push('');
+    lines.push(`*Titik Rawan Macet/Padat (Jam ${hrLabel}):*`);
+    for (const c of extra.congestedSpots.slice(0, 3)) {
+      lines.push(`• *${c.name}* (${c.distanceKm} km) — *${c.trafficLevel}*`);
+    }
+  }
+
   lines.push('');
-  lines.push('*Prediksi 6 Jam ke Depan:*');
+  lines.push('*Prediksi Jam-Jaman Berikutnya:*');
   for (const s of radar.timeline.slice(0, 6)) {
     lines.push(`• *${s.hourLabel}* — ${s.tag} (${s.overall}) • ${s.condition} (${s.precipProb}%)`);
   }
   lines.push('');
-  lines.push('Cek live di https://zanfor.zandev.id/?mode=ojol');
+  lines.push('Cek peta spot mangkal & macet live: https://zanfor.zandev.id/?mode=ojol');
   lines.push('— via *ZanForecast* (zandev.id)');
   return lines.join('\n');
 }
