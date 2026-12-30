@@ -266,7 +266,7 @@ app.get('/{*splat}', async (req, res) => {
     );
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=120');
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
   res.send(html);
 });
 
