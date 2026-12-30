@@ -132,11 +132,24 @@
   scrollbar-width: none;
 }
 
-/* Leaflet dark glass controls override */
+/* Leaflet dark glass controls & FREE OSM dark-mode tile filter */
 .leaflet-container {
-  background: #070b14;
+  background: #080d1a !important;
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
+
+/* Turns free official OpenStreetMap tiles into a crisp iOS Dark Map (zero API key!) */
+.leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(82%);
+}
+
+.zan-map-pin {
+  width: auto !important;
+  height: auto !important;
+  background: transparent !important;
+  border: none !important;
+}
+
 .leaflet-control-zoom a {
   background: rgba(15, 23, 42, 0.85) !important;
   color: #e2e8f0 !important;

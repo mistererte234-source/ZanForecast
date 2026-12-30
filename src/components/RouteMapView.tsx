@@ -79,8 +79,7 @@ export const RouteMapView: React.FC<RouteMapViewProps> = ({ defaultOrigin }) => 
       attributionControl: false,
     }).setView([origin.lat, origin.lon], 9);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
     }).addTo(map);
 
@@ -128,16 +127,17 @@ export const RouteMapView: React.FC<RouteMapViewProps> = ({ defaultOrigin }) => 
       const isEnd = i === 0 || i === cpCount - 1;
       const html = `
         <div style="
-          display:flex;align-items:center;gap:5px;
-          padding:${isEnd ? '5px 10px' : '4px 8px'};
+          width:max-content;
+          display:inline-flex;align-items:center;gap:5px;
+          padding:${isEnd ? '5px 11px' : '4px 9px'};
           border-radius:999px;
-          background:rgba(10,16,30,0.92);
+          background:rgba(10,16,30,0.94);
           border:2px solid ${cp.segmentColor};
           color:#fff;
           font-size:11px;
           font-weight:700;
           white-space:nowrap;
-          box-shadow:0 6px 18px rgba(0,0,0,0.5);
+          box-shadow:0 6px 18px rgba(0,0,0,0.55);
           transform:translate(-50%,-50%);
         ">
           <span>${cp.temp}°</span>
@@ -146,8 +146,7 @@ export const RouteMapView: React.FC<RouteMapViewProps> = ({ defaultOrigin }) => 
       `;
       const icon = L.divIcon({
         html,
-        className: '',
-        iconSize: [0, 0],
+        className: 'zan-map-pin',
       });
 
       L.marker([cp.lat, cp.lon], { icon })

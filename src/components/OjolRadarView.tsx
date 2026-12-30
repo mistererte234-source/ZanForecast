@@ -152,8 +152,7 @@ export const OjolRadarView: React.FC<OjolRadarViewProps> = ({ data, aqi, onSelec
       attributionControl: false,
     }).setView([data.location.lat, data.location.lon], 12);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
     }).addTo(map);
 
@@ -197,17 +196,17 @@ export const OjolRadarView: React.FC<OjolRadarViewProps> = ({ data, aqi, onSelec
 
     // Center driver/GPS marker
     const centerIcon = L.divIcon({
-      className: '',
-      iconSize: [0, 0],
+      className: 'zan-map-pin',
       html: `
         <div style="
+          width:max-content;
           transform:translate(-50%,-50%);
-          display:flex;align-items:center;gap:5px;
-          padding:4px 9px;border-radius:999px;
+          display:inline-flex;align-items:center;gap:5px;
+          padding:4px 10px;border-radius:999px;
           background:#0EA5E9;color:#082F49;
-          font-weight:800;font-size:10.5px;white-space:nowrap;
+          font-weight:800;font-size:11px;white-space:nowrap;
           border:2px solid #E0F2FE;
-          box-shadow:0 0 18px rgba(56,189,248,0.75);
+          box-shadow:0 0 18px rgba(56,189,248,0.8);
         ">
           📍 Pusat
         </div>
@@ -217,32 +216,43 @@ export const OjolRadarView: React.FC<OjolRadarViewProps> = ({ data, aqi, onSelec
       .bindPopup(`<b>${data.location.name}</b><br/>Pusat scan radius ${radiusKm} km`)
       .addTo(group);
 
-    // Top 18 hotspots on map so markers stay crisp & readable
-    topDemandSpots.slice(0, 18).forEach((spot) => {
+    // Top 14 spatially well-spaced hotspots on map so markers stay crisp & readable
+    const placedCoords: [number, number][] = [];
+    const mapSpots = topDemandSpots.filter((s) => {
+      const minGapDeg = radiusKm >= 15 ? 0.014 : 0.008;
+      const overlaps = placedCoords.some(
+        ([plat, plon]) => Math.hypot(plat - s.lat, plon - s.lon) < minGapDeg
+      );
+      if (overlaps && placedCoords.length >= 5) return false;
+      placedCoords.push([s.lat, s.lon]);
+      return true;
+    }).slice(0, 14);
+
+    mapSpots.forEach((spot) => {
       const isJam = spot.trafficLevel === 'Macet' || spot.trafficLevel === 'Padat';
       const jamDot =
         spot.trafficLevel === 'Macet'
-          ? '<span style="color:#FB7185;font-weight:900">🚦</span>'
+          ? '<span style="display:inline-block;width:7px;height:7px;border-radius:99px;background:#FB7185"></span>'
           : spot.trafficLevel === 'Padat'
-          ? '<span style="color:#FBBF24;font-weight:900">•</span>'
+          ? '<span style="display:inline-block;width:7px;height:7px;border-radius:99px;background:#FBBF24"></span>'
           : '';
 
       const icon = L.divIcon({
-        className: '',
-        iconSize: [0, 0],
+        className: 'zan-map-pin',
         html: `
           <div style="
+            width:max-content;
             transform:translate(-50%,-50%);
-            display:flex;align-items:center;gap:4px;
-            padding:3.5px 8px;border-radius:999px;
-            background:rgba(10,15,28,0.92);
+            display:inline-flex;align-items:center;gap:5px;
+            padding:4px 9px;border-radius:999px;
+            background:rgba(10,15,28,0.94);
             border:2px solid ${spot.markerColor};
             color:#fff;font-size:11px;font-weight:800;white-space:nowrap;
-            box-shadow:0 6px 16px rgba(0,0,0,0.55);
+            box-shadow:0 6px 16px rgba(0,0,0,0.6);
           ">
             ${jamDot}
             <span>${spot.demandScore}</span>
-            <span style="font-size:9.5px;color:#BAE6FD;font-weight:700">${spot.bestService}</span>
+            <span style="font-size:10px;color:#BAE6FD;font-weight:700">${spot.bestService}</span>
           </div>
         `,
       });
@@ -392,11 +402,11 @@ export const OjolRadarView: React.FC<OjolRadarViewProps> = ({ data, aqi, onSelec
             <span>Memindai titik keramaian & rawan macet radius {radiusKm} km...</span>
           </div>
         )}
-        <div className="absolute top-3 left-3 z-[400] flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/85 border border-white/14 text-[10px] font-semibold text-slate-200 backdrop-blur-md">
+        <div className="absolute top-3 left-3 z-[400] flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-950/85 border border-white/14 text-[10px] font-semibold text-slate-200 backdrop-blur-md">
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400" />Gacor</span>
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400" />Ramai</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Normal</span>
-          <span className="inline-flex items-center gap-1">🚦 Rawan Macet</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Padat</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-400" />Macet</span>
         </div>
       </section>
 
