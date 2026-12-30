@@ -274,18 +274,27 @@ export async function generateForecastCardBlob(
 
   y += boxH + 44;
 
-  // Table header
-  ctx.font = font(21, 700);
-  ctx.fillStyle = 'rgba(148,163,184,0.85)';
-  const colJam = innerX + 12;
-  const colCond = innerX + 240;
-  const colTemp = innerX + 640;
-  const colProb = innerX + innerW - 140;
+  // Tip box geometry reserved BEFORE drawing table so nothing EVER overlaps!
+  const tipBoxH = 74;
+  const tipBottomPad = 38;
+  const tipY = topY + cardH - tipBottomPad - tipBoxH;
+  const tableBottomLimit = tipY - 26;
 
+  // Table header with wide, non-overlapping columns (innerW = 844px)
+  ctx.font = font(21, 700);
+  ctx.fillStyle = 'rgba(148,163,184,0.88)';
+  const colJam = innerX + 16;
+  const colCond = innerX + 222;
+  const colTempRight = innerX + 662;
+  const colProbRight = innerX + innerW - 16;
+
+  ctx.textAlign = 'left';
   ctx.fillText(scope === 'week' ? 'HARI' : 'JAM', colJam, y);
   ctx.fillText('KONDISI CUACA', colCond, y);
-  ctx.fillText('SUHU', colTemp, y);
-  ctx.fillText('HUJAN', colProb, y);
+  ctx.textAlign = 'right';
+  ctx.fillText('SUHU', colTempRight, y);
+  ctx.fillText('HUJAN', colProbRight, y);
+  ctx.textAlign = 'left';
   y += 18;
 
   ctx.beginPath();
@@ -296,84 +305,115 @@ export async function generateForecastCardBlob(
   ctx.stroke();
   y += 14;
 
-  const maxRows = format === 'status' ? 8 : 6;
-  const rowH = format === 'status' ? 88 : 74;
+  const availableH = Math.max(200, tableBottomLimit - y);
+  const sourceItems = scope === 'week' ? data.daily : rows;
+  const minRowH = format === 'status' ? 76 : 64;
+  const maxRowH = format === 'status' ? 88 : 74;
+  const maxRowsFit = Math.max(3, Math.floor(availableH / minRowH));
+  const itemsToDraw = sourceItems.slice(0, maxRowsFit);
+  const rowH = Math.min(maxRowH, Math.floor(availableH / Math.max(1, itemsToDraw.length)));
 
   if (scope === 'week') {
-    for (const d of data.daily.slice(0, maxRows)) {
-      y += rowH;
+    for (const d of itemsToDraw as typeof data.daily) {
+      const rowTop = y;
+      const pillH = rowH - 8;
+      const textY = rowTop + pillH / 2 + 8;
       const isPeak = d.precipProbMax >= 70;
+
       if (isPeak) {
-        drawRoundedRect(ctx, innerX - 8, y - rowH + 16, innerW + 16, rowH - 10, 18);
-        ctx.fillStyle = 'rgba(99, 102, 241, 0.16)';
+        drawRoundedRect(ctx, innerX, rowTop, innerW, pillH, 16);
+        ctx.fillStyle = 'rgba(99, 102, 241, 0.22)';
         ctx.fill();
+        ctx.strokeStyle = 'rgba(129, 140, 248, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
-      ctx.font = font(24, 600);
+
+      ctx.textAlign = 'left';
+      ctx.font = font(22, 600);
       ctx.fillStyle = '#F1F5F9';
-      ctx.fillText(`${d.dayName} ${d.dateShort}`, colJam, y - 22);
+      ctx.fillText(`${d.dayName} ${d.dateShort}`, colJam, textY);
 
-      ctx.font = font(24, 500);
+      ctx.font = font(22, 500);
       ctx.fillStyle = '#E2E8F0';
-      ctx.fillText(`${d.emoji}  ${d.label}`, colCond, y - 22);
+      ctx.fillText(`${d.emoji}  ${d.label}`, colCond, textY);
 
-      ctx.font = font(24, 600);
+      ctx.textAlign = 'right';
+      ctx.font = font(22, 600);
       ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(`${d.tempMin}°–${d.tempMax}°`, colTemp, y - 22);
+      ctx.fillText(`${d.tempMin}°–${d.tempMax}°`, colTempRight, textY);
 
-      ctx.fillStyle = d.precipProbMax >= 60 ? '#7DD3FC' : 'rgba(203,213,225,0.9)';
-      ctx.fillText(`${d.precipProbMax}%`, colProb, y - 22);
+      ctx.font = font(22, 700);
+      ctx.fillStyle = d.precipProbMax >= 60 ? '#7DD3FC' : 'rgba(203,213,225,0.92)';
+      ctx.fillText(`${d.precipProbMax}%`, colProbRight, textY);
+      ctx.textAlign = 'left';
 
-      ctx.beginPath();
-      ctx.moveTo(innerX, y + 6);
-      ctx.lineTo(innerX + innerW, y + 6);
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      y += rowH;
     }
   } else {
-    for (const r of rows.slice(0, maxRows)) {
-      y += rowH;
+    for (const r of itemsToDraw as GroupedForecastRow[]) {
+      const rowTop = y;
+      const pillH = rowH - 8;
+      const textY = rowTop + pillH / 2 + 8;
       const isPeak = r.maxProb >= 70 || r.severity >= 4.5;
+
       if (isPeak) {
-        drawRoundedRect(ctx, innerX - 8, y - rowH + 16, innerW + 16, rowH - 10, 18);
-        ctx.fillStyle = 'rgba(59, 130, 246, 0.18)';
+        drawRoundedRect(ctx, innerX, rowTop, innerW, pillH, 16);
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
         ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.32)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(innerX + 12, rowTop + rowH - 2);
+        ctx.lineTo(innerX + innerW - 12, rowTop + rowH - 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
 
-      ctx.font = font(24, 600);
+      ctx.textAlign = 'left';
+      ctx.font = font(22, 600);
       ctx.fillStyle = isPeak ? '#FFFFFF' : '#E2E8F0';
-      ctx.fillText(r.timeRange, colJam, y - 22);
+      ctx.fillText(r.timeRange, colJam, textY);
 
-      ctx.font = font(24, 500);
+      ctx.font = font(22, 500);
       ctx.fillStyle = isPeak ? '#FFFFFF' : '#E2E8F0';
-      ctx.fillText(`${r.emoji}  ${r.condition}`, colCond, y - 22);
+      ctx.fillText(`${r.emoji}  ${r.condition}`, colCond, textY);
 
-      ctx.font = font(24, 600);
+      ctx.textAlign = 'right';
+      ctx.font = font(22, 600);
       ctx.fillStyle = '#F8FAFC';
-      ctx.fillText(r.tempText, colTemp, y - 22);
+      ctx.fillText(r.tempText, colTempRight, textY);
 
-      ctx.font = font(24, 700);
-      ctx.fillStyle = r.maxProb >= 60 ? '#7DD3FC' : 'rgba(203,213,225,0.9)';
-      ctx.fillText(r.probText, colProb, y - 22);
+      ctx.font = font(22, 700);
+      ctx.fillStyle = r.maxProb >= 60 ? '#7DD3FC' : 'rgba(203,213,225,0.92)';
+      ctx.fillText(r.probText, colProbRight, textY);
+      ctx.textAlign = 'left';
 
-      ctx.beginPath();
-      ctx.moveTo(innerX, y + 6);
-      ctx.lineTo(innerX + innerW, y + 6);
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      y += rowH;
     }
   }
 
-  // Tip badge at bottom of card
-  const tipY = topY + cardH - 122;
-  drawRoundedRect(ctx, innerX, tipY, innerW, 74, 22);
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  // Tip badge cleanly anchored below table (zero overlap!)
+  drawRoundedRect(ctx, innerX, tipY, innerW, tipBoxH, 22);
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
   ctx.fill();
-  ctx.font = font(21, 500);
-  ctx.fillStyle = 'rgba(226,232,240,0.88)';
-  const tipShort = narrative.tip.length > 74 ? narrative.tip.slice(0, 71) + '...' : narrative.tip;
-  ctx.fillText(`💡 ${tipShort.replace(/^Tips:\s*/i, '')}`, innerX + 26, tipY + 45);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const cleanTip = `💡 ${narrative.tip.replace(/^Tips:\s*/i, '')}`;
+  ctx.font = font(20, 500);
+  ctx.fillStyle = 'rgba(226,232,240,0.9)';
+  const tipLines = wrapTextLines(ctx, cleanTip, innerW - 52).slice(0, 2);
+  if (tipLines.length === 1) {
+    ctx.fillText(tipLines[0], innerX + 26, tipY + 44);
+  } else {
+    ctx.fillText(tipLines[0], innerX + 26, tipY + 32);
+    ctx.fillText(tipLines[1], innerX + 26, tipY + 56);
+  }
 
   // Footer watermark outside card
   const footY = topY + cardH + 54;
