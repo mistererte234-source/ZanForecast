@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  CloudSun,
   CornerDownRight,
   Droplets,
+  Flame,
   Image as ImageIcon,
   Link2,
   Loader2,
   MapPin,
   MessageCircle,
   RefreshCw,
+  Route as RouteIcon,
   Sparkles,
   Sunrise,
   Sunset,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ForecastScope, WeatherData, WeatherLocation } from './types/weather';
 import { DEFAULT_LOCATION, fetchWeatherForecast } from './lib/weatherApi';
+import { AirQualityData, fetchAirQuality } from './lib/airQualityApi';
 import {
   buildForecastNarrative,
   getHourlySliceForScope,
@@ -29,17 +33,24 @@ import { WeatherIcon } from './components/WeatherIcon';
 import { LocationPickerModal } from './components/LocationPickerModal';
 import { ShareSheetModal } from './components/ShareSheetModal';
 import { ForecastChart } from './components/ForecastChart';
+import { RouteMapView } from './components/RouteMapView';
+import { OjolRadarView } from './components/OjolRadarView';
 
-function parseInitialState(): { location: WeatherLocation; scope: ForecastScope } {
+type AppMode = 'weather' | 'route' | 'ojol';
+
+function parseInitialState(): { location: WeatherLocation; scope: ForecastScope; mode: AppMode } {
   const params = new URLSearchParams(window.location.search);
   const lat = Number(params.get('lat'));
   const lon = Number(params.get('lon'));
   const name = params.get('name');
   const area = params.get('area');
   const scopeParam = params.get('scope') as ForecastScope | null;
+  const modeParam = params.get('mode') as AppMode | null;
 
   const scope: ForecastScope =
     scopeParam === 'tomorrow' || scopeParam === 'week' ? scopeParam : 'tonight';
+  const mode: AppMode =
+    modeParam === 'route' || modeParam === 'ojol' ? modeParam : 'weather';
 
   if (Number.isFinite(lat) && Number.isFinite(lon) && lat !== 0 && lon !== 0 && name) {
     const cityShort = name.split(',').pop()?.trim() || name;
@@ -52,18 +63,21 @@ function parseInitialState(): { location: WeatherLocation; scope: ForecastScope 
         lon,
       },
       scope,
+      mode,
     };
   }
 
-  return { location: DEFAULT_LOCATION, scope };
+  return { location: DEFAULT_LOCATION, scope, mode };
 }
 
 export default function App() {
   const initial = useMemo(() => parseInitialState(), []);
   const [location, setLocation] = useState<WeatherLocation>(initial.location);
   const [scope, setScope] = useState<ForecastScope>(initial.scope);
+  const [mode, setMode] = useState<AppMode>(initial.mode);
   const [tableMode, setTableMode] = useState<'grouped' | 'hourly'>('grouped');
   const [data, setData] = useState<WeatherData | null>(null);
+  const [aqi, setAqi] = useState<AirQualityData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,8 +90,12 @@ export default function App() {
     else setLoading(true);
     setError(null);
     try {
-      const res = await fetchWeatherForecast(loc);
+      const [res, aqiRes] = await Promise.all([
+        fetchWeatherForecast(loc),
+        fetchAirQuality(loc.lat, loc.lon),
+      ]);
       setData(res);
+      setAqi(aqiRes);
     } catch (e: any) {
       setError(e?.message || 'Gagal memuat prakiraan cuaca. Coba refresh bentar bro.');
     } finally {
@@ -90,7 +108,7 @@ export default function App() {
     loadWeather(location);
   }, [location, loadWeather]);
 
-  // Keep URL synced so copying browser URL shares exact location & scope
+  // Keep URL synced so copying browser URL shares exact location, scope & mode
   useEffect(() => {
     const params = new URLSearchParams({
       lat: String(Number(location.lat.toFixed(3))),
@@ -98,9 +116,10 @@ export default function App() {
       name: location.name,
     });
     if (scope !== 'tonight') params.set('scope', scope);
+    if (mode !== 'weather') params.set('mode', mode);
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     window.history.replaceState({}, '', nextUrl);
-  }, [location, scope]);
+  }, [location, scope, mode]);
 
   const scopeHours = useMemo(() => (data ? getHourlySliceForScope(data, scope) : []), [data, scope]);
   const groupedRows = useMemo(() => groupHourlyRows(scopeHours), [scopeHours]);
@@ -185,8 +204,32 @@ export default function App() {
           </div>
         </header>
 
+        {/* Top Mode Switcher: Cuaca | Rute A -> B | Radar Ojol */}
+        <nav className="grid grid-cols-3 gap-1 p-1 rounded-2xl glass-subtle mb-4 animate-fade-up">
+          {(
+            [
+              { key: 'weather', label: 'Cuaca', icon: <CloudSun size={14} /> },
+              { key: 'route', label: 'Rute A→B', icon: <RouteIcon size={14} /> },
+              { key: 'ojol', label: 'Radar Ojol', icon: <Flame size={14} /> },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.key}
+              onClick={() => setMode(m.key)}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                mode === m.key
+                  ? 'bg-white/18 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m.icon}
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </nav>
+
         {/* Loading State */}
-        {loading && !data && (
+        {loading && !data && mode !== 'route' && (
           <div className="glass-panel rounded-3xl p-8 flex flex-col items-center justify-center text-center gap-3 my-8">
             <Loader2 size={28} className="animate-spin text-sky-400" />
             <div className="text-sm font-semibold text-white">Mengambil ramalan terbaru...</div>
@@ -195,7 +238,7 @@ export default function App() {
         )}
 
         {/* Error State */}
-        {error && !data && (
+        {error && !data && mode !== 'route' && (
           <div className="glass-panel rounded-3xl p-6 text-center space-y-3 my-8">
             <div className="text-sm font-semibold text-rose-300">{error}</div>
             <button
@@ -207,8 +250,44 @@ export default function App() {
           </div>
         )}
 
-        {/* Loaded Dashboard */}
-        {data && narrative && (
+        {/* Route A -> B Interactive Map Mode */}
+        {mode === 'route' && (
+          <main className="space-y-4">
+            <RouteMapView defaultOrigin={location} />
+            <footer className="pt-4 pb-2 text-center text-xs text-slate-400">
+              Peta Leaflet + OSRM • Cuaca Open-Meteo •{' '}
+              <a
+                href="https://zandev.id"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-sky-300/90 hover:text-sky-200 underline decoration-sky-400/30 underline-offset-2 transition"
+              >
+                Zandev
+              </a>
+            </footer>
+          </main>
+        )}
+
+        {/* Radar Gacor Ojol Mode */}
+        {mode === 'ojol' && data && (
+          <main className="space-y-4">
+            <OjolRadarView data={data} aqi={aqi} />
+            <footer className="pt-4 pb-2 text-center text-xs text-slate-400">
+              Estimasi komunitas + Open-Meteo •{' '}
+              <a
+                href="https://zandev.id"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-sky-300/90 hover:text-sky-200 underline decoration-sky-400/30 underline-offset-2 transition"
+              >
+                Zandev
+              </a>
+            </footer>
+          </main>
+        )}
+
+        {/* Loaded Weather Dashboard */}
+        {mode === 'weather' && data && narrative && (
           <main className="space-y-4">
             {/* Hero Current Strip */}
             <section className="glass-panel rounded-3xl p-5 sm:p-6 animate-fade-up">
@@ -292,6 +371,21 @@ export default function App() {
               <div className="mt-4 px-3.5 py-2.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-slate-200 leading-relaxed">
                 💡 {narrative.tip.replace(/^Tips:\s*/i, '')}
               </div>
+
+              {aqi && (
+                <div className={`mt-3 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 ${aqi.bgClass}`}>
+                  <div className="min-w-0">
+                    <div className={`text-xs font-bold ${aqi.colorClass}`}>
+                      Kualitas Udara: {aqi.label} (AQI {aqi.aqi})
+                    </div>
+                    <div className="text-[11px] text-slate-200/90 mt-0.5">{aqi.advice}</div>
+                  </div>
+                  <div className="text-right shrink-0 font-mono-num text-[11px] text-slate-200">
+                    <div>PM2.5 <strong className="text-white">{aqi.pm25}</strong></div>
+                    <div className="text-slate-300/80">UV {data.current.uvIndex}</div>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* Scope Segmented Control */}
@@ -510,7 +604,7 @@ export default function App() {
       </div>
 
       {/* Floating iOS Bottom Share Dock */}
-      {data && narrative && (
+      {mode === 'weather' && data && narrative && (
         <div className="fixed bottom-4 left-0 right-0 z-40 px-4 flex justify-center pointer-events-none">
           <div className="pointer-events-auto glass-pill rounded-full p-1.5 flex items-center gap-1.5 max-w-md w-full sm:w-auto">
             <button
